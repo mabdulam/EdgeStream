@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package edgestream;
+
+option go_package = "github.com/yourusername/edgestream/proto/gen/go;edgestream";
+
+service MetadataService {
+  // Ingest media metadata
+  rpc IngestMetadata(IngestRequest) returns (IngestResponse);
+
+  // Retrieve metadata by ID
+  rpc GetMetadata(GetRequest) returns (GetResponse);
+
+  // Batch ingest multiple metadata entries
+  rpc BatchIngest(BatchIngestRequest) returns (BatchIngestResponse);
+
+  // Health check
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message IngestRequest {
+  string media_id = 1;
+  string title = 2;
+  string description = 3;
+  int64 duration_seconds = 4;
+  string format = 5;  // e.g., mp4, avi, mkv
+  map<string, string> tags = 6;
+  int64 size_bytes = 7;
+  string content_type = 8;
+}
+
+message IngestResponse {
+  string id = 1;
+  string status = 2;  // success, failure, pending
+  int64 timestamp = 3;
+  string message = 4;
+}
+
+message GetRequest {
+  string id = 1;
+}
+
+message GetResponse {
+  string id = 1;
+  string media_id = 2;
+  string title = 3;
+  string description = 4;
+  int64 duration_seconds = 5;
+  string format = 6;
+  map<string, string> tags = 7;
+  int64 size_bytes = 8;
+  string content_type = 9;
+  bool from_cache = 10;
+  int64 created_at = 11;
+}
+
+message BatchIngestRequest {
+  repeated IngestRequest requests = 1;
+}
+
+message BatchIngestResponse {
+  repeated IngestResponse responses = 1;
+  int32 total_count = 2;
+  int32 success_count = 3;
+  int32 failure_count = 4;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  string status = 1;
+  int64 timestamp = 2;
+  map<string, string> dependencies = 3;
+}

@@ -1,0 +1,126 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: edgestream-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: edgestream
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - edgestream-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: edgestream-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - edgestream-network
+
+  # Go Ingestion Service
+  go-ingestion:
+    build:
+      context: ../../services/go-ingestion
+      dockerfile: Dockerfile
+    container_name: edgestream-go-ingestion
+    ports:
+      - "50051:50051"
+      - "8080:8080"
+    environment:
+      GRPC_PORT: "50051"
+      HTTP_PORT: "8080"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: edgestream
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      LOG_LEVEL: info
+      RATE_LIMIT_REQUESTS: "100"
+      RATE_LIMIT_WINDOW: "60s"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edgestream-network
+    restart: unless-stopped
+
+  # Python Worker
+  python-worker:
+    build:
+      context: ../../services/python-worker
+      dockerfile: Dockerfile
+    container_name: edgestream-python-worker
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: edgestream
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edgestream-network
+    restart: unless-stopped
+    command: celery -A worker worker --loglevel=info --concurrency=4
+
+  # Celery Beat (Periodic Tasks)
+  celery-beat:
+    build:
+      context: ../../services/python-worker
+      dockerfile: Dockerfile
+    container_name: edgestream-celery-beat
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: edgestream
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edgestream-network
+    restart: unless-stopped
+    command: celery -A worker beat --loglevel=info
+
+networks:
+  edgestream-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
